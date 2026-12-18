@@ -149,21 +149,44 @@ class Translator:
         terms: Optional[Dict[str, str]] = None,
     ) -> List[Optional[str]]:
         """Faz uma chamada ao provedor e devolve a lista alinhada de traduções."""
+        # O contexto (trechos anteriores do capítulo) entra apenas no system
+        # prompt. Nunca deve ir no user prompt: como não carrega marcador [[n]],
+        # o modelo tende a reproduzi-lo na tradução dos segmentos, gerando
+        # trechos fora de ordem e repetições sem sentido ("pão de pão").
+        context_block = (
+            f"\nContexto (apenas para resolver pronomes e referências; "
+            f"NÃO traduza nem repita):\n{context}\n"
+            if context
+            else ""
+        )
+
+        regras = [
+            "- Traduza com naturalidade literária, priorizando o sentido e o fluxo "
+            "em PT-BR sobre a tradução palavra por palavra",
+            "- Preserve nomes próprios e termos do universo da ficção (cargos, "
+            "criaturas, conceitos mágicos, objetos específicos) quando não houver "
+            "tradução consagrada em PT-BR; mantenha em inglês ou use o glossário",
+            "- Não traduza termos que são nomes de conceitos próprios da história "
+            "(por exemplo, cargos, raças, itens únicos) a menos que exista equivalente "
+            "claro no glossário",
+            "- Mantenha expressões idiomáticas apropriadas ao PT-BR",
+            "- Não adicione explicações, comentários ou notas",
+            "- Não invente informação que não esteja no segmento",
+            "- Não troque o agente da ação: mantenha quem pratica e quem recebe",
+            "- Cada segmento recebe um marcador [[n]]; reproduza o mesmo marcador "
+            "imediatamente antes da tradução correspondente",
+            "- Preserve pontuação, aspas e estrutura quando possível",
+        ]
+        if context_block.strip():
+            regras.insert(
+                0,
+                "- " + context_block.strip().lstrip("- ").strip(),
+            )
         system_prompt = (
             "Você é um tradutor profissional especializado em tradução literária "
             "do inglês para português do Brasil.\n"
             "Regras:\n"
-            "- Traduza com naturalidade, mantendo o tom e o estilo originais\n"
-            "- Preserve nomes próprios e termos técnicos quando não houver tradução consagrada\n"
-            "- Mantenha expressões idiomáticas apropriadas ao PT-BR\n"
-            "- Não adicione explicações, comentários ou notas\n"
-            "- Não invente informação que não esteja no segmento\n"
-            "- Não troque o agente da ação: mantenha quem pratica e quem recebe\n"
-            "- O contexto serve apenas para entender pronomes e referências; "
-            "não o traduza nem o repita\n"
-            "- Cada segmento recebe um marcador [[n]]; reproduza o mesmo marcador "
-            "imediatamente antes da tradução correspondente\n"
-            "- Preserve pontuação, aspas e estrutura quando possível"
+            + "\n".join(regras)
         )
 
         if terms:
@@ -175,12 +198,11 @@ class Translator:
                 f"{listing}"
             )
 
-        header = f"Contexto: {context}\n\n" if context else ""
         numbered = "\n\n".join(
             f"[[{position}]] {text}" for position, text in enumerate(texts, start=1)
         )
         user_prompt = (
-            f"{header}Traduza cada segmento abaixo para português do Brasil.\n"
+            "Traduza cada segmento abaixo para português do Brasil.\n"
             "Responda apenas com os segmentos traduzidos, cada um precedido pelo "
             "mesmo marcador [[n]] e na mesma ordem:\n\n"
             f"{numbered}"

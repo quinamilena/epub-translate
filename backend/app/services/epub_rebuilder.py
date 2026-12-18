@@ -39,7 +39,10 @@ class EpubRebuilder:
         new_book.set_identifier(str(uuid.uuid4()))
         new_book.set_title(new_title or "Translated Book")
         new_book.set_language('pt-BR')
-        new_book.add_author('Translated')
+        # Preservar o autor do livro original quando disponível
+        creators = original_book.get_metadata('DC', 'creator')
+        author = creators[0][0] if creators and creators[0] else None
+        new_book.add_author(author or "Desconhecido")
         
         # Reaproveitar os itens originais (CSS, imagens, fontes, capa...)
         # Preserva classe, mídia e propriedades do EPUB (como cover-image).
